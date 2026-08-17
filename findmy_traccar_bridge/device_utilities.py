@@ -321,7 +321,7 @@ class DeviceManager:
 
     def load_findmy_keys(self) -> List[FindMyAccessory]:
         """
-        Load FindMyAccessory objects from .plist files.
+        Load FindMyAccessory objects from .plist and .json files.
 
         The directory is defined by the `BRIDGE_PLIST_PATH`
         environment variable (default: /bridge/plists).
@@ -330,7 +330,10 @@ class DeviceManager:
             List of successfully loaded FindMyAccessory objects.
 
         Notes:
-            Invalid or unreadable plist files are skipped and logged.
+            Invalid or unreadable files are skipped and logged.
+            PATCHED: also supports the newer FindMy.py-native .json format
+            produced by `python3 -m findmy decrypt`, in addition to the
+            original raw .plist format.
         """
 
         # this function is mainly copied from the commit from Felix Bouleau
@@ -349,16 +352,26 @@ class DeviceManager:
             logger.error("Plist path exists but is not a directory: {}", plist_path)
             return []
 
-        # load files from directory
+        # load .plist files (original XML plist format) from directory
         plist_files = list(plist_path.glob("*.plist"))
+        # load .json files (FindMy.py-native JSON format, e.g. from
+        # `python3 -m findmy decrypt`) from directory
+        json_files = list(plist_path.glob("*.json"))
         findmy_keys: List[FindMyAccessory] = []
 
-        for plist_path in plist_files:
+        for file_path in plist_files:
             try:
-                with plist_path.open("rb") as f:
+                with file_path.open("rb") as f:
                     findmy_keys.append(FindMyAccessory.from_plist(f))
             except Exception as e:
-                logger.error("Failed to load plist file {}: {}", plist_path, str(e))
+                logger.error("Failed to load plist file {}: {}", file_path, str(e))
+
+        for file_path in json_files:
+            try:
+                with file_path.open("r") as f:
+                    findmy_keys.append(FindMyAccessory.from_json(f))
+            except Exception as e:
+                logger.error("Failed to load json file {}: {}", file_path, str(e))
 
         return findmy_keys
 
